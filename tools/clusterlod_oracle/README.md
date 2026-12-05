@@ -18,6 +18,9 @@ Near-plane intersecting triangles are skipped (no clip). Stage buckets `numSmall
 
 ## Build (Ubuntu 22.04 + CUDA 12.x)
 
+
+The tool vendors `third_party/json/json.hpp` (nlohmann) so a tarball of `tools/clusterlod_oracle/` alone builds without the rest of CuRast `libs/`.
+
 Standalone (preferred on Vast; does not configure the main CuRast app):
 
 ```bash

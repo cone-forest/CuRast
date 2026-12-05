@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "json/json.hpp"
+#include "third_party/json/json.hpp"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
