@@ -53,7 +53,7 @@ export_dir/
   cuts/<cut_id>.idx.u32   # uint32 indices
 ```
 
-Camera: JSON `eye` + `fovy_deg` + `znear` + `resolution`; look-at is the cut mesh AABB center (Y-up, Z-up fallback).
+Camera: JSON `eye` + `lookat` (original-mesh AABB center from the exporter) + `fovy_deg` + `znear` + `resolution`. If `lookat` is missing (legacy exports), fall back to packed-cut AABB center (Y-up, Z-up fallback). Prefer exports that include `lookat` so CuRast framing matches soft-raster quality gates.
 
 ## Timing schema
 
@@ -61,9 +61,11 @@ Camera: JSON `eye` + `fovy_deg` + `znear` + `resolution`; look-at is the cut mes
 
 | Field | Meaning |
 |-------|---------|
-| `cut_assemble_ms` | Host load of `.pos.f32`/`.idx.u32` + H2D |
+| `cut_assemble_ms` | **Preferred:** CPU graph-cut assemble time exported in cut JSON (`timing.cut_assemble_ms`). **Legacy fallback:** host file load + H2D (contaminated — not graph cut). |
+| `cut_assemble_from_export` | `true` when assemble came from the exporter |
+| `upload_h2d_ms` | Host load of `.pos.f32`/`.idx.u32` + H2D (always measured; not part of full_frame when export assemble is present) |
 | `curast_visbuffer_pipeline_ms` | Median GPU clear+raster over `--repeats` after `--warmup` |
-| `full_frame_ms` | Sum of the two |
+| `full_frame_ms` | Sum of assemble + pipeline |
 
 Batch file also carries `gpu`, `repeats_default`, `warmup`, `pipeline_impl`, and per-cut `curast_frame_timing/v1` objects (`flip_vs_ref` is `null`).
 

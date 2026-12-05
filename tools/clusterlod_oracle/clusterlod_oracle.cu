@@ -287,11 +287,26 @@ int main(int argc, char** argv)
 			CUDA_CHECK(cudaMemcpy(d.idx, geom.indices.data(),
 				geom.indices.size() * sizeof(uint32_t), cudaMemcpyHostToDevice));
 		CUDA_CHECK(cudaDeviceSynchronize());
-		double assemble_ms = nowMs() - t0;
+		double upload_h2d_ms = nowMs() - t0;
 
-		OracleAabb aabb = oracleAabbFromPositions(geom.positions.data(), size_t(geom.vertex_count));
+		// Prefer exported original-mesh lookat (matches soft-raster / cut assembly).
+		// Fall back to packed-cut AABB only for legacy exports without lookat.
 		float center[3];
-		oracleAabbCenter(aabb, center);
+		if (spec.has_lookat)
+		{
+			center[0] = spec.lookat[0];
+			center[1] = spec.lookat[1];
+			center[2] = spec.lookat[2];
+		}
+		else if (geom.vertex_count > 0)
+		{
+			OracleAabb aabb = oracleAabbFromPositions(geom.positions.data(), size_t(geom.vertex_count));
+			oracleAabbCenter(aabb, center);
+		}
+		else
+		{
+			center[0] = center[1] = center[2] = 0.f;
+		}
 		OracleView view = oracleMakeView(
 			spec.eye[0], spec.eye[1], spec.eye[2],
 			center, spec.fovy_deg, spec.znear, w, h);
@@ -323,7 +338,18 @@ int main(int argc, char** argv)
 
 		FrameTiming t;
 		t.cut_id = spec.cut_id;
-		t.cut_assemble_ms = float(assemble_ms);
+		t.upload_h2d_ms = float(upload_h2d_ms);
+		if (spec.has_exported_cut_assemble_ms)
+		{
+			t.cut_assemble_ms = spec.exported_cut_assemble_ms;
+			t.cut_assemble_from_export = true;
+		}
+		else
+		{
+			// Legacy fallback: file load + H2D is NOT graph-cut time.
+			t.cut_assemble_ms = float(upload_h2d_ms);
+			t.cut_assemble_from_export = false;
+		}
 		t.curast_visbuffer_pipeline_ms = oracleMedian(samples);
 		t.full_frame_ms = t.cut_assemble_ms + t.curast_visbuffer_pipeline_ms;
 		t.num_visible_tris = int(vis_h);
@@ -336,8 +362,9 @@ int main(int argc, char** argv)
 		t.repeats = repeats;
 		batch.timings.push_back(t);
 
-		fprintf(stderr, "  %s  assemble=%.3fms  pipeline_med=%.3fms  full=%.3fms  vis_tris=%u  (%d tris)\n",
-			spec.cut_id.c_str(), t.cut_assemble_ms, t.curast_visbuffer_pipeline_ms, t.full_frame_ms,
+		fprintf(stderr, "  %s  assemble=%.3fms (export=%s) upload=%.3fms  pipeline_med=%.3fms  full=%.3fms  vis_tris=%u  (%d tris)\n",
+			spec.cut_id.c_str(), t.cut_assemble_ms, t.cut_assemble_from_export ? "yes" : "no",
+			t.upload_h2d_ms, t.curast_visbuffer_pipeline_ms, t.full_frame_ms,
 			vis_h, geom.triangle_count);
 	}
 

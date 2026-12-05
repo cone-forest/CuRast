@@ -41,6 +41,11 @@ struct CutSpec
 	float znear = 0.01f;
 	float proj_px = 0.f;
 	float eye[3] = {0.f, 0.f, 1.f};
+	float lookat[3] = {0.f, 0.f, 0.f};
+	bool has_lookat = false;
+	// Exported CPU graph-cut assemble time from meshoptimizer (preferred for full_frame_ms).
+	bool has_exported_cut_assemble_ms = false;
+	float exported_cut_assemble_ms = 0.f;
 	int triangle_count = 0;
 	int vertex_count = 0;
 };
@@ -59,6 +64,10 @@ struct FrameTiming
 	float cut_assemble_ms = 0.f;
 	float curast_visbuffer_pipeline_ms = 0.f;
 	float full_frame_ms = 0.f;
+	// Host file load + H2D only (not graph cut). Reported for transparency when
+	// cut_assemble_ms comes from the export.
+	float upload_h2d_ms = 0.f;
+	bool cut_assemble_from_export = false;
 	int num_visible_tris = 0;
 	OracleStageCounts stage_counts = {};
 	int resolution[2] = {1920, 1080};
@@ -143,6 +152,22 @@ inline bool parseCutJson(const fs::path& json_path, const fs::path& export_root,
 		out->eye[0] = j["eye"][0].get<float>();
 		out->eye[1] = j["eye"][1].get<float>();
 		out->eye[2] = j["eye"][2].get<float>();
+	}
+	if (j.contains("lookat") && j["lookat"].is_array() && j["lookat"].size() >= 3)
+	{
+		out->lookat[0] = j["lookat"][0].get<float>();
+		out->lookat[1] = j["lookat"][1].get<float>();
+		out->lookat[2] = j["lookat"][2].get<float>();
+		out->has_lookat = true;
+	}
+	if (j.contains("timing") && j["timing"].is_object())
+	{
+		const json& t = j["timing"];
+		if (t.contains("cut_assemble_ms") && t["cut_assemble_ms"].is_number())
+		{
+			out->has_exported_cut_assemble_ms = true;
+			out->exported_cut_assemble_ms = t["cut_assemble_ms"].get<float>();
+		}
 	}
 	if (j.contains("triangle_count"))
 		out->triangle_count = j["triangle_count"].get<int>();
@@ -313,6 +338,8 @@ inline bool writeTimingsBatch(const std::string& path, const TimingsBatch& batch
 		fprintf(js, "      \"schema\": \"%s\",\n", kFrameTimingSchema);
 		fprintf(js, "      \"cut_id\": \"%s\",\n", jsonEscape(t.cut_id).c_str());
 		fprintf(js, "      \"cut_assemble_ms\": %.6g,\n", t.cut_assemble_ms);
+		fprintf(js, "      \"cut_assemble_from_export\": %s,\n", t.cut_assemble_from_export ? "true" : "false");
+		fprintf(js, "      \"upload_h2d_ms\": %.6g,\n", t.upload_h2d_ms);
 		fprintf(js, "      \"curast_visbuffer_pipeline_ms\": %.6g,\n", t.curast_visbuffer_pipeline_ms);
 		fprintf(js, "      \"full_frame_ms\": %.6g,\n", t.full_frame_ms);
 		fprintf(js, "      \"num_visible_tris\": %d,\n", t.num_visible_tris);

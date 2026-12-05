@@ -127,10 +127,19 @@ static void testCutJsonRoundtrip()
   "znear": 0.012,
   "proj_px": 2.41421356,
   "eye": [0.1, 0.2, 3.0],
+  "lookat": [0.5, 0.25, -0.125],
   "triangle_count": 1,
   "vertex_count": 3,
   "positions_file": "cuts/spot_stock_cfg0_thr2.pos.f32",
-  "indices_file": "cuts/spot_stock_cfg0_thr2.idx.u32"
+  "indices_file": "cuts/spot_stock_cfg0_thr2.idx.u32",
+  "timing": {
+    "schema": "curast_frame_timing/v1",
+    "cut_id": "spot_stock_cfg0_thr2",
+    "cut_assemble_ms": 0.42,
+    "curast_visbuffer_pipeline_ms": null,
+    "full_frame_ms": null,
+    "num_visible_tris": null
+  }
 }
 )";
 	writeFile(root / "cuts" / "spot_stock_cfg0_thr2.json", json);
@@ -161,6 +170,12 @@ static void testCutJsonRoundtrip()
 	assert(cuts[0].resolution[1] == 1080);
 	assert(std::fabs(cuts[0].fovy_deg - 45.f) < 1e-5f);
 	assert(std::fabs(cuts[0].eye[2] - 3.0f) < 1e-5f);
+	assert(cuts[0].has_lookat);
+	assert(std::fabs(cuts[0].lookat[0] - 0.5f) < 1e-5f);
+	assert(std::fabs(cuts[0].lookat[1] - 0.25f) < 1e-5f);
+	assert(std::fabs(cuts[0].lookat[2] + 0.125f) < 1e-5f);
+	assert(cuts[0].has_exported_cut_assemble_ms);
+	assert(std::fabs(cuts[0].exported_cut_assemble_ms - 0.42f) < 1e-5f);
 
 	std::vector<CutSpec> none = listCuts(root.string(), /*filter_thr*/ 4, &err);
 	assert(none.empty());
