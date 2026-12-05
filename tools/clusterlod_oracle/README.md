@@ -1,0 +1,75 @@
+# clusterlod_oracle
+
+Headless Linux CUDA batch oracle for meshoptimizer `clusterlod_cut_export/v1` cuts. Times upload + opaque raster on GPU and writes `curast_timings_batch/v1` for `clusterlod_hierarchy_search --timings-json`.
+
+This target does **not** build the Windows-first CuRast GUI (no GLFW, Vulkan, ImGui, or TurboJPEG).
+
+Linux `mmap` for `src/MappedFile.h` is implemented (open/fstat/mmap/munmap) so a future full-app Linux build can progress past that stub.
+
+## Pipeline implementation
+
+JSON field `"pipeline_impl": "standalone_atomic_depth"`.
+
+v1 rasters each triangle with one CUDA thread, barycentric coverage, and `atomicMin` into a `uint64` depth+id buffer (same `pack_pixel` layout as CuRast visbuffer: 28-bit depth `<< 33` | triangle id). Framebuffer clear matches `kernel_clearFramebuffer` (`0xFFFFFFF000000000`).
+
+**Not** the three-stage visbuffer in `src/kernels/triangles_visbuffer.cu` (cooperative grid, small/medium/huge queues, NVRTC, Vulkan interop). Extracting those kernels without dragging GLFW/Vulkan/NVRTC was too tangled for this slice. Numeric parity with `"<triangles visbuffer pipeline>"` is a **follow-up**; until then harness consumers should treat these times as a Nanite-like small-tri load proxy, not bit-identical visbuffer milliseconds.
+
+Near-plane intersecting triangles are skipped (no clip). Stage buckets `numSmall` / `numLarge` / `numMassive` use the same fragment-bbox thresholds as CuRast (`128` / `4096`) but all triangles run through the single kernel.
+
+## Build (Ubuntu 22.04 + CUDA 12.x)
+
+Standalone (preferred on Vast; does not configure the main CuRast app):
+
+```bash
+cmake -S tools/clusterlod_oracle -B build/clusterlod_oracle -DCMAKE_BUILD_TYPE=Release
+cmake --build build/clusterlod_oracle --target clusterlod_oracle clusterlod_oracle_test -j$(nproc)
+./build/clusterlod_oracle/clusterlod_oracle_test
+```
+
+CUDA architectures default to `75;86;89` (RTX 3060 is **sm_86**). Override with `-DCMAKE_CUDA_ARCHITECTURES=86`.
+
+Host tests build **without** CUDA. If `nvcc` is missing, CMake warns and skips the GPU binary.
+
+From the CuRast root (optional): `-DCURAST_BUILD_CLUSTERLOD_ORACLE=ON` (default ON).
+
+## CLI
+
+```text
+clusterlod_oracle --cuts-dir DIR --out-json PATH [--repeats 30] [--warmup 5] [--filter-thr 2] [--device 0]
+```
+
+`--help` works with no GPU. If no CUDA device is present the process prints a clear message and exits `2` (does not crash).
+
+Input layout (must match `research/clusterlod_curast_hook.h`):
+
+```text
+export_dir/
+  manifest.json
+  cuts/<cut_id>.json      # eye, fovy_deg, znear, proj_px, resolution, paths
+  cuts/<cut_id>.pos.f32   # float32 xyz tightly packed
+  cuts/<cut_id>.idx.u32   # uint32 indices
+```
+
+Camera: JSON `eye` + `fovy_deg` + `znear` + `resolution`; look-at is the cut mesh AABB center (Y-up, Z-up fallback).
+
+## Timing schema
+
+`full_frame_ms = cut_assemble_ms + curast_visbuffer_pipeline_ms`
+
+| Field | Meaning |
+|-------|---------|
+| `cut_assemble_ms` | Host load of `.pos.f32`/`.idx.u32` + H2D |
+| `curast_visbuffer_pipeline_ms` | Median GPU clear+raster over `--repeats` after `--warmup` |
+| `full_frame_ms` | Sum of the two |
+
+Batch file also carries `gpu`, `repeats_default`, `warmup`, `pipeline_impl`, and per-cut `curast_frame_timing/v1` objects (`flip_vs_ref` is `null`).
+
+## Vast helper
+
+On a rented RTX 3060 CUDA container:
+
+```bash
+./tools/clusterlod_oracle/vast_run.sh /path/to/export_dir /tmp/curast_timings.json
+```
+
+Optional env: `REPEATS`, `WARMUP`, `DEVICE`, `FILTER_THR`, `BUILD_DIR`. `VAST_API_KEY` is not used by this script (the controller rents the box).

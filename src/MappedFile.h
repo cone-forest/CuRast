@@ -1,17 +1,27 @@
 #pragma once
 
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
+
+#ifdef _WIN32
+	#define NOMINMAX
+	#include "windows.h"
+#elif defined(__linux__)
+	#include <cerrno>
+	#include <fcntl.h>
+	#include <sys/mman.h>
+	#include <sys/stat.h>
+	#include <unistd.h>
+#endif
 
 using std::shared_ptr;
 using namespace std;
 
 namespace Mapping{
-
-#ifdef _WIN32
-	#define NOMINMAX
-	#include "windows.h"
-#endif
 
 // Usage:
 //
@@ -27,13 +37,14 @@ namespace Mapping{
 struct MappedFile{
 
 	string path;
+	void* data = nullptr;
+	size_t size = 0;
 
 	#ifdef _WIN32
-		HANDLE h_file;
-		HANDLE h_mapping;
-		void* data = nullptr;
+		HANDLE h_file = INVALID_HANDLE_VALUE;
+		HANDLE h_mapping = nullptr;
 	#elif defined(__linux__)
-		TODO
+		int fd = -1;
 	#endif
 
 	~MappedFile(){
@@ -44,10 +55,22 @@ struct MappedFile{
 		#ifdef _WIN32
 			if(data != nullptr){
 				UnmapViewOfFile(data);
-				CloseHandle(h_mapping);
-				CloseHandle(h_file);
+				if (h_mapping) CloseHandle(h_mapping);
+				if (h_file != INVALID_HANDLE_VALUE) CloseHandle(h_file);
+				data = nullptr;
+				h_mapping = nullptr;
+				h_file = INVALID_HANDLE_VALUE;
+			}
+		#elif defined(__linux__)
+			if(data != nullptr && data != MAP_FAILED){
+				munmap(data, size);
 				data = nullptr;
 			}
+			if(fd >= 0){
+				close(fd);
+				fd = -1;
+			}
+			size = 0;
 		#endif
 	}
 
@@ -80,7 +103,7 @@ shared_ptr<MappedFile> mapFile(string path){
 		);
 
 		if (file->h_file == INVALID_HANDLE_VALUE) {
-			println("failed to map file {}", path);
+			fprintf(stderr, "failed to map file %s\n", path.c_str());
 			exit(143146);
 		}
 
@@ -94,7 +117,7 @@ shared_ptr<MappedFile> mapFile(string path){
 		);
 
 		if (!file->h_mapping) {
-			println("CreateFileMapping failed");
+			fprintf(stderr, "CreateFileMapping failed\n");
 			exit(524631);
 		}
 
@@ -107,12 +130,47 @@ shared_ptr<MappedFile> mapFile(string path){
 		);
 
 		if (!file->data) {
-			println("MapViewOfFile failed");
+			fprintf(stderr, "MapViewOfFile failed\n");
 			exit(642324);
 		}
 
+		LARGE_INTEGER sz{};
+		if (GetFileSizeEx(file->h_file, &sz)) {
+			file->size = size_t(sz.QuadPart);
+		}
+
 	#elif defined(__linux__)
-		TODO
+		file->fd = open(path.c_str(), O_RDONLY);
+		if (file->fd < 0) {
+			fprintf(stderr, "failed to map file %s: %s\n", path.c_str(), strerror(errno));
+			exit(143146);
+		}
+
+		struct stat st{};
+		if (fstat(file->fd, &st) != 0) {
+			fprintf(stderr, "fstat failed for %s: %s\n", path.c_str(), strerror(errno));
+			exit(524631);
+		}
+		file->size = size_t(st.st_size);
+
+		if (file->size == 0) {
+			// mmap of a zero-length file is not useful; leave data null.
+			close(file->fd);
+			file->fd = -1;
+			file->data = nullptr;
+			return file;
+		}
+
+		file->data = mmap(nullptr, file->size, PROT_READ, MAP_PRIVATE, file->fd, 0);
+		if (file->data == MAP_FAILED) {
+			fprintf(stderr, "mmap failed for %s: %s\n", path.c_str(), strerror(errno));
+			file->data = nullptr;
+			exit(642324);
+		}
+
+		// Mapping holds the pages; the fd can be closed.
+		close(file->fd);
+		file->fd = -1;
 	#endif
 
 	return file;
