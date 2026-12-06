@@ -16,6 +16,8 @@ v1 rasters each triangle with one CUDA thread, barycentric coverage, and `atomic
 
 **Round-two decision (2026-12-06):** keep shipping/reporting `standalone_atomic_depth` for F2 multi-mesh confirmation (spot/teapot/bunny on Vast RTX 3060). Do **not** claim full visbuffer parity; always label `pipeline_impl` and `timing_label` accordingly. A full 3-stage Linux extract remains optional later work, not a blocker for hierarchy search.
 
+**Converge F2 (2026-12-06):** reconfirmed the same proxy on a hard-Q0 recovery candidate (spatial clustering + simplify_ratio≈0.505 + conservative error merge). Spot thr2 cut_tris fell (~5152→5032) but full-frame geomean was **slower** (~1.07×) vs stock — pipeline cost rose with more massive tris. Timings: Project store `docs/autoresearch/curast_timings_f2_cv_rtx3060.json`.
+
 Near-plane intersecting triangles are skipped (no clip). Stage buckets `numSmall` / `numLarge` / `numMassive` use the same fragment-bbox thresholds as CuRast (`128` / `4096`) but all triangles run through the single kernel.
 
 ## Build (Ubuntu 22.04 + CUDA 12.x)
