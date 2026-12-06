@@ -14,6 +14,8 @@ v1 rasters each triangle with one CUDA thread, barycentric coverage, and `atomic
 
 **Not** the three-stage visbuffer in `src/kernels/triangles_visbuffer.cu` (cooperative grid, small/medium/huge queues, NVRTC, Vulkan interop). Extracting those kernels without dragging GLFW/Vulkan/NVRTC was too tangled for this slice. Numeric parity with `"<triangles visbuffer pipeline>"` is a **follow-up**; until then harness consumers should treat these times as a Nanite-like small-tri load proxy, not bit-identical visbuffer milliseconds.
 
+**Round-two decision (2026-12-06):** keep shipping/reporting `standalone_atomic_depth` for F2 multi-mesh confirmation (spot/teapot/bunny on Vast RTX 3060). Do **not** claim full visbuffer parity; always label `pipeline_impl` and `timing_label` accordingly. A full 3-stage Linux extract remains optional later work, not a blocker for hierarchy search.
+
 Near-plane intersecting triangles are skipped (no clip). Stage buckets `numSmall` / `numLarge` / `numMassive` use the same fragment-bbox thresholds as CuRast (`128` / `4096`) but all triangles run through the single kernel.
 
 ## Build (Ubuntu 22.04 + CUDA 12.x)
