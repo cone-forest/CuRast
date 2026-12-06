@@ -87,3 +87,10 @@ target_include_directories(PlyToGlb PRIVATE
 	./src
 	./libs
 )
+
+# Headless clusterlod cut oracle (Linux CUDA). No GLFW/Vulkan.
+# Standalone: cmake -S tools/clusterlod_oracle -B build/clusterlod_oracle
+option(CURAST_BUILD_CLUSTERLOD_ORACLE "Build headless clusterlod CUDA oracle" ON)
+if(CURAST_BUILD_CLUSTERLOD_ORACLE)
+	add_subdirectory(tools/clusterlod_oracle)
+endif()
